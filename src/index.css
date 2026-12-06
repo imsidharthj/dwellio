@@ -536,6 +536,52 @@ p {
   color: var(--text);
 }
 
+.btn.icon {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Map folded away: listings take the full width, a tab on the right brings it back. */
+.content.map-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.content.map-collapsed .map-pane {
+  display: none;
+}
+
+.map-expand {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  transform: translateY(-50%);
+}
+
+.map-expand span {
+  writing-mode: vertical-rl;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.map-expand:hover {
+  color: var(--accent);
+}
+
 .chip-count {
   color: var(--accent);
   font-weight: 600;
@@ -811,6 +857,16 @@ dialog.prefs::backdrop {
   }
 
   .content {
+    display: block;
+  }
+
+  /* Mobile has its own List / Map switch. */
+  .map-controls .btn.icon,
+  .map-expand {
+    display: none;
+  }
+
+  .content.map-collapsed.show-map .map-pane {
     display: block;
   }
 

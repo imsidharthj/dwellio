@@ -19,6 +19,22 @@ export default function App() {
   const [prefsOpen, setPrefsOpen] = useState(firstVisit);
   const [view, setView] = useState<'list' | 'map'>('list');
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [mapCollapsed, setMapCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('dwellio:mapCollapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleMap = (collapsed: boolean) => {
+    setMapCollapsed(collapsed);
+    try {
+      localStorage.setItem('dwellio:mapCollapsed', collapsed ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -104,7 +120,7 @@ export default function App() {
         </button>
       </div>
 
-      <main className={`content show-${view}`}>
+      <main className={`content show-${view}${mapCollapsed ? ' map-collapsed' : ''}`}>
         <section className="results" aria-label="Listings">
           {data.status === 'loading' && <p className="state">Loading listings…</p>}
           {data.status === 'error' && (
@@ -140,14 +156,26 @@ export default function App() {
           </div>
         </section>
 
+        {mapCollapsed && (
+          <button type="button" className="map-expand" onClick={() => toggleMap(false)} aria-label="Show map">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />
+            </svg>
+            <span>Show map</span>
+          </button>
+        )}
+        {/* Hidden by CSS when collapsed on desktop; still used by the mobile Map tab.
+            Remounting on toggle lets Leaflet measure its container again. */}
         <aside className="map-pane" aria-label="Map">
           <MapView
+            key={mapCollapsed ? 'collapsed' : 'open'}
             matches={matches}
             pin={prefs.pin}
             radiusKm={prefs.radiusKm}
             onPinChange={(pin) => updatePrefs({ pin })}
             activeId={activeId}
             onHover={setActiveId}
+            onCollapse={() => toggleMap(true)}
           />
         </aside>
       </main>

@@ -38,6 +38,8 @@ interface Props {
   onPinChange: (pin: LatLng | null) => void;
   activeId?: string | null;
   onHover?: (id: string | null) => void;
+  /** When set, shows a button that folds the map away. */
+  onCollapse?: () => void;
 }
 
 function ClickToPin({ onPin }: { onPin: (p: LatLng) => void }) {
@@ -56,7 +58,7 @@ function FlyTo({ target }: { target: LatLng | null }) {
   return null;
 }
 
-export default function MapView({ matches = [], pin, radiusKm, onPinChange, activeId, onHover }: Props) {
+export default function MapView({ matches = [], pin, radiusKm, onPinChange, activeId, onHover, onCollapse }: Props) {
   const [flyTarget, setFlyTarget] = useState<LatLng | null>(null);
   const [gpsState, setGpsState] = useState<'idle' | 'locating' | 'error'>('idle');
 
@@ -134,6 +136,14 @@ export default function MapView({ matches = [], pin, radiusKm, onPinChange, acti
         {pin && (
           <button type="button" className="btn small ghost" onClick={() => onPinChange(null)}>
             Clear pin
+          </button>
+        )}
+        {onCollapse && (
+          <button type="button" className="btn small icon" onClick={onCollapse} aria-label="Hide map" title="Hide map">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M15 4v16" />
+            </svg>
           </button>
         )}
       </div>
