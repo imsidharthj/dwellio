@@ -36,6 +36,12 @@ export default function ListingCard({ listing: l, distance, active, onHover }: P
       <div className="card-media">
         {image ? (
           <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
+        ) : l.source === 'reddit' ? (
+          <>
+            <img src="/reddit-placeholder.webp" alt="" loading="lazy" className="placeholder" />
+            {/* The illustration shows sample details, so make clear it isn't this listing. */}
+            <span className="badge on-media no-photos">No photos posted</span>
+          </>
         ) : (
           <div className="card-fallback" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.5">

@@ -424,6 +424,12 @@ p {
   right: 10px;
 }
 
+.badge.no-photos {
+  top: auto;
+  bottom: 10px;
+  left: 10px;
+}
+
 .badge.gender-male {
   background: var(--male);
   color: var(--male-text);

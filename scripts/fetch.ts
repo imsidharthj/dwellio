@@ -69,7 +69,7 @@ function parseAtom(xml: string): RawPost[] {
     const html = decodeEntities(tag(entry, 'content'));
     const images = [...html.matchAll(/<img[^>]+src="([^"]+)"/g)]
       .map((m) => decodeEntities(m[1]))
-      .filter((src) => /redd\.it|imgur/.test(src));
+      .filter((src) => /redd\.it|redditmedia\.com|imgur/.test(src));
     const text = decodeEntities(
       html
         .replace(/<br\s*\/?>|<\/p>/gi, '\n')
@@ -185,7 +185,7 @@ async function runActor(actor: string, input: object, maxItems: number, maxUsd: 
 }
 
 const isImage = (u: unknown): u is string =>
-  typeof u === 'string' && /^https:\/\//.test(u) && /i\.redd\.it|preview\.redd\.it|imgur|\.(jpe?g|png|webp)/i.test(u);
+  typeof u === 'string' && /^https:\/\//.test(u) && /i\.redd\.it|preview\.redd\.it|redditmedia\.com|imgur|\.(jpe?g|png|webp)/i.test(u);
 
 async function fetchRedditApify(maxItems: number, maxUsd: number, token: string): Promise<RawPost[]> {
   const items = await runActor(
@@ -255,9 +255,10 @@ async function fetchApify(needReddit: boolean, existing: Listing[]): Promise<Raw
   try {
     const budget = await apifyRunBudget(token);
     // Splitting a small budget leaves each source too few items to be worth a
-    // run, so when both are needed they take turns on alternate paid runs.
+    // run, so when both are needed they take turns: Reddit gets 2 of every 3
+    // paid runs (it's the more relevant source), Facebook the third.
     const runIndex = Math.floor(Date.now() / (APIFY_EVERY_HOURS * 3_600_000));
-    const sources = needReddit ? [runIndex % 2 ? 'facebook' : 'reddit'] as const : (['facebook'] as const);
+    const sources = needReddit ? [runIndex % 3 === 2 ? 'facebook' : 'reddit'] as const : (['facebook'] as const);
     const share = budget;
     for (const src of sources) {
       const n = itemsFor(share, PRICING[src]);
