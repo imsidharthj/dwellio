@@ -256,10 +256,11 @@ async function fetchApify(needReddit: boolean, existing: Listing[]): Promise<Raw
   try {
     const budget = await apifyRunBudget(token);
     // Splitting a small budget leaves each source too few items to be worth a
-    // run, so when both are needed they take turns: Reddit gets 2 of every 3
-    // paid runs (it's the more relevant source), Facebook the third.
+    // run, so when both are needed they take turns: Facebook gets 2 of every 3
+    // paid runs (it only bills for posts newer than our latest, so nearly every
+    // paid item is a new listing), Reddit the third.
     const runIndex = Math.floor(Date.now() / (APIFY_EVERY_HOURS * 3_600_000));
-    const sources = needReddit ? [runIndex % 3 === 2 ? 'facebook' : 'reddit'] as const : (['facebook'] as const);
+    const sources = needReddit ? [runIndex % 3 === 2 ? 'reddit' : 'facebook'] as const : (['facebook'] as const);
     const share = budget;
     for (const src of sources) {
       const n = itemsFor(share, PRICING[src]);
