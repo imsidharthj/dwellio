@@ -1,0 +1,69 @@
+# Hourly scrape. Publishes ONLY listings.json + geocache.json to an orphan `data`
+# branch (force-pushed, single commit), so main never changes and Netlify never rebuilds.
+name: Scrape listings
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_apify:
+        description: 'Run paid Apify scrapes now, even off the every-4h schedule (still within budget)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restore previous data from the data branch
+        run: |
+          if git fetch --depth=1 origin data; then
+            git show origin/data:listings.json > listings.json || true
+            git show origin/data:geocache.json > geocache.json || true
+          else
+            echo "No data branch yet, starting fresh"
+          fi
+          cp listings.json /tmp/listings.before.json 2>/dev/null || echo '[]' > /tmp/listings.before.json
+
+      - name: Scrape and enrich
+        run: npx tsx scripts/fetch.ts
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          APIFY_FORCE: ${{ inputs.force_apify && '1' || '' }}
+
+      - name: Publish to the data branch
+        run: |
+          if cmp -s listings.json /tmp/listings.before.json; then
+            echo "No changes to listings.json, skipping push"
+            exit 0
+          fi
+          out="$(mktemp -d)"
+          cp listings.json geocache.json "$out/"
+          cd "$out"
+          git init -q -b data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add listings.json geocache.json
+          git commit -q -m "Update listings $(date -u +%Y-%m-%dT%H:%MZ) ($(node -p 'require("./listings.json").length') listings)"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
