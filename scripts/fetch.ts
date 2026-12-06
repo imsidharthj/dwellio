@@ -13,7 +13,8 @@ const USER_AGENT = 'Dwellio/1.0 (personal flatmate finder)';
 const SUBREDDITS = ['FlatandFlatmatesBLR', 'FlatmatesinBangalore', 'FlatsAndFlatmatesBLR'];
 const FB_GROUP = 'https://www.facebook.com/groups/flat.and.flatmates.without.brokers.bangalore/';
 const POSTS_PER_SOURCE = 25;
-const MAX_AGE_DAYS = 14;
+// Retention: listings older than this are pruned on every run (hourly).
+const MAX_AGE_DAYS = Number(process.env.MAX_AGE_DAYS) || 20;
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
 const GEMINI_BATCH = 10;
 const MAX_NEW_PER_RUN = Number(process.env.MAX_NEW_PER_RUN) || 60;
