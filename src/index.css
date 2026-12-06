@@ -123,8 +123,8 @@ p {
   align-items: center;
   gap: 8px 10px;
   padding: 10px 20px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(8px);
+  /* Solid, no backdrop-filter: a filter would trap the area popover inside the bar. */
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -162,20 +162,17 @@ p {
   position: relative;
 }
 
-.popover summary {
+.popover-trigger {
   display: flex;
   align-items: center;
   gap: 8px;
-  list-style: none;
-  cursor: pointer;
   height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
-.popover summary::-webkit-details-marker {
-  display: none;
-}
-
-.popover summary::after {
+.popover-trigger::after {
   content: '';
   width: 6px;
   height: 6px;
@@ -194,6 +191,13 @@ p {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  z-index: 1100;
+}
+
+.popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 .segmented {
@@ -813,23 +817,13 @@ dialog.prefs::backdrop {
     display: none;
   }
 
-  .filterbar {
+  .filterbar.compact {
     flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    gap: 10px;
   }
 
-  .filter,
-  .filterbar-end {
-    flex: none;
-  }
-
-  /* The popover can't escape a scrolling row, so pin it to the viewport. */
-  .popover-body {
-    position: fixed;
-    top: auto;
-    left: 16px;
-    margin-top: 8px;
+  .filterbar.compact .match-count {
+    margin-left: auto;
   }
 
   .view-toggle {
@@ -890,5 +884,125 @@ dialog.prefs::backdrop {
 
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+/* ---------- Mobile filter sheet ---------- */
+
+.filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filters-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 0.45);
+  animation: fade-in 0.15s ease;
+}
+
+.sheet {
+  width: 100%;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--shadow);
+  animation: slide-up 0.2s ease;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 8px;
+}
+
+.sheet-head h2 {
+  font-size: 18px;
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* In the sheet every control is a full-width row instead of a pill. */
+.sheet-body .filter {
+  height: auto;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+
+.sheet-body .filter.range {
+  flex-wrap: wrap;
+}
+
+.sheet-body .filter.range input {
+  flex-basis: 100%;
+  width: 100%;
+  height: 28px;
+}
+
+.sheet-body .segmented {
+  padding: 4px;
+}
+
+.sheet-body .segmented button {
+  flex: 1;
+  height: 36px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet-foot {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+
+.btn.block {
+  width: 100%;
+  height: 46px;
+}
+
+@keyframes slide-up {
+  from { transform: translateY(100%); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet-backdrop {
+    animation: none;
   }
 }
