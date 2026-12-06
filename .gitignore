@@ -38,3 +38,6 @@ pnpm-debug.log*
 /listings.json
 /public/listings.json
 /geocache.json
+
+# Netlify CLI link
+.netlify/
