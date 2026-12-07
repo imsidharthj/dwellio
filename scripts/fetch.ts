@@ -121,7 +121,7 @@ const env = (name: string, fallback: number) => {
   return Number.isFinite(v) && process.env[name] !== '' ? v : fallback;
 };
 const APIFY_MONTHLY_CAP_USD = env('APIFY_MONTHLY_CAP_USD', 4.5); // leave headroom under the $5 free tier
-const APIFY_EVERY_HOURS = env('APIFY_EVERY_HOURS', 4); // paid scrapes only on these UTC hours
+const APIFY_EVERY_HOURS = env('APIFY_EVERY_HOURS', 4); // min hours between paid scrapes
 const APIFY_MAX_RUN_USD = env('APIFY_MAX_RUN_USD', 0.25); // absolute ceiling for a single run
 const APIFY_MIN_ITEMS = 3; // below this a run isn't worth its start fee
 
@@ -137,13 +137,42 @@ const apifyHeaders = (token: string) => ({
   'Content-Type': 'application/json',
 });
 
+/** Start time (ms) of the actor's most recent run, or 0 if it has never run. */
+async function lastRunAt(actor: string, token: string): Promise<number> {
+  const res = await fetch(`https://api.apify.com/v2/acts/${actor}/runs?desc=1&limit=1`, {
+    headers: apifyHeaders(token),
+  });
+  if (!res.ok) throw new Error(`runs HTTP ${res.status}`);
+  const started = (await res.json()).data?.items?.[0]?.startedAt;
+  return started ? Date.parse(started) : 0;
+}
+
+const HOUR = 3_600_000;
+// GitHub's cron fires a few minutes late (or not at all), so allow some slack.
+const SLACK = 15 * 60_000;
+
+/**
+ * Which paid source is due, judged from Apify's own run history rather than the
+ * clock hour, so a skipped GitHub schedule only delays the next scrape.
+ * Facebook gets 2 of every 3 paid runs: it only bills for posts newer than our
+ * latest, so nearly every paid item is a new listing. Reddit gets the third.
+ */
+async function dueSource(needReddit: boolean, token: string): Promise<'reddit' | 'facebook' | null> {
+  const [fb, rd] = await Promise.all([
+    lastRunAt(PRICING.facebook.actor, token),
+    lastRunAt(PRICING.reddit.actor, token),
+  ]);
+  const sinceLast = Date.now() - Math.max(fb, rd);
+  if (!process.env.APIFY_FORCE && sinceLast < APIFY_EVERY_HOURS * HOUR - SLACK) {
+    console.log(`  Apify: last paid run ${(sinceLast / HOUR).toFixed(1)}h ago, next after ${APIFY_EVERY_HOURS}h, skipping`);
+    return null;
+  }
+  if (!needReddit) return 'facebook';
+  return Date.now() - rd >= 3 * APIFY_EVERY_HOURS * HOUR - SLACK ? 'reddit' : 'facebook';
+}
+
 /** USD this run may spend on Apify, spread evenly over the rest of the billing cycle. */
 async function apifyRunBudget(token: string): Promise<number> {
-  const hour = new Date().getUTCHours();
-  if (!process.env.APIFY_FORCE && hour % APIFY_EVERY_HOURS !== 0) {
-    console.log(`  Apify: off-cycle hour (${hour} UTC, runs every ${APIFY_EVERY_HOURS}h), skipping`);
-    return 0;
-  }
   const res = await fetch('https://api.apify.com/v2/users/me/limits', { headers: apifyHeaders(token) });
   if (!res.ok) throw new Error(`limits HTTP ${res.status}`);
   const { data } = await res.json();
@@ -254,13 +283,10 @@ async function fetchApify(needReddit: boolean, existing: Listing[]): Promise<Raw
   }
   const posts: RawPost[] = [];
   try {
-    const budget = await apifyRunBudget(token);
-    // Splitting a small budget leaves each source too few items to be worth a
-    // run, so when both are needed they take turns: Facebook gets 2 of every 3
-    // paid runs (it only bills for posts newer than our latest, so nearly every
-    // paid item is a new listing), Reddit the third.
-    const runIndex = Math.floor(Date.now() / (APIFY_EVERY_HOURS * 3_600_000));
-    const sources = needReddit ? [runIndex % 3 === 2 ? 'reddit' : 'facebook'] as const : (['facebook'] as const);
+    const due = await dueSource(needReddit, token);
+    const budget = due ? await apifyRunBudget(token) : 0;
+    // One source per paid run: split, a small budget leaves each too few items.
+    const sources = due ? [due] : [];
     const share = budget;
     for (const src of sources) {
       const n = itemsFor(share, PRICING[src]);
