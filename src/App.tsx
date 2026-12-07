@@ -9,6 +9,10 @@ import { AREAS } from './lib/areas';
 import { DEFAULT_PREFS, isOnboarded, loadPrefs, markOnboarded, savePrefs, type Prefs } from './lib/prefs';
 
 const DATA_URL = import.meta.env.VITE_DATA_URL || '/listings.json';
+// The scraper writes meta.json next to listings.json on every run.
+const META_URL = DATA_URL.replace(/listings\.json(\?.*)?$/, 'meta.json');
+// A run is expected hourly; this long without one means the schedule has stalled.
+const STALE_HOURS = 6;
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; listings: Listing[] };
 
@@ -48,6 +52,19 @@ export default function App() {
         if (err.name !== 'AbortError') setData({ status: 'error', message: err.message });
       });
     return () => ctrl.abort();
+  }, []);
+
+  const [lastRun, setLastRun] = useState<{ at: string; stale: boolean } | null>(null);
+  useEffect(() => {
+    // Optional: older data branches and local test files have no meta.json.
+    fetch(META_URL, { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((meta: { lastRunAt?: string } | null) => {
+        if (!meta?.lastRunAt) return;
+        const stale = Date.now() - Date.parse(meta.lastRunAt) > STALE_HOURS * 3_600_000;
+        setLastRun({ at: meta.lastRunAt, stale });
+      })
+      .catch(() => {});
   }, []);
 
   const listings = useMemo(() => (data.status === 'ready' ? data.listings : []), [data]);
@@ -90,7 +107,6 @@ export default function App() {
     setPrefsOpen(false);
   };
 
-  const newest = listings[0]?.postedAt;
 
   return (
     <div className="app">
@@ -100,7 +116,15 @@ export default function App() {
           <h1>Dwellio</h1>
           <span className="tagline">Bangalore flats &amp; flatmates</span>
         </div>
-        {newest && <span className="updated">Latest post {timeAgo(newest)}</span>}
+        {lastRun && (
+          <span
+            className={`updated${lastRun.stale ? ' stale' : ''}`}
+            title={lastRun.stale ? 'The hourly scraper hasn’t run for a while. New listings will appear once it does.' : 'The scraper checks for new listings every hour.'}
+          >
+            <i className="status-dot" aria-hidden="true" />
+            Updated {timeAgo(lastRun.at)}
+          </span>
+        )}
       </header>
 
       <FilterBar

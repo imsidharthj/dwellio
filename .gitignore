@@ -19,6 +19,8 @@ logs/
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+How Dwellio Works.html
+How Dwellio Works.md
 
 # Caches
 .cache/
@@ -38,6 +40,7 @@ pnpm-debug.log*
 /listings.json
 /public/listings.json
 /geocache.json
+/meta.json
 
 # Netlify CLI link
 .netlify/

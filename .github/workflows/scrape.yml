@@ -1,4 +1,4 @@
-# Hourly scrape. Publishes ONLY listings.json + geocache.json to an orphan `data`
+# Hourly scrape. Publishes ONLY listings.json, geocache.json and meta.json to an orphan `data`
 # branch (force-pushed, single commit), so main never changes and Netlify never rebuilds.
 name: Scrape listings
 
@@ -42,7 +42,6 @@ jobs:
           else
             echo "No data branch yet, starting fresh"
           fi
-          cp listings.json /tmp/listings.before.json 2>/dev/null || echo '[]' > /tmp/listings.before.json
 
       - name: Scrape and enrich
         run: npx tsx scripts/fetch.ts
@@ -51,19 +50,17 @@ jobs:
           APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
           APIFY_FORCE: ${{ inputs.force_apify && '1' || '' }}
 
+      # Publishes every run, even with no new listings, so meta.json's lastRunAt
+      # keeps the site's "Updated" label honest.
       - name: Publish to the data branch
         run: |
-          if cmp -s listings.json /tmp/listings.before.json; then
-            echo "No changes to listings.json, skipping push"
-            exit 0
-          fi
           out="$(mktemp -d)"
-          cp listings.json geocache.json "$out/"
+          cp listings.json geocache.json meta.json "$out/"
           cd "$out"
           git init -q -b data
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add listings.json geocache.json
+          git add listings.json geocache.json meta.json
           git commit -q -m "Update listings $(date -u +%Y-%m-%dT%H:%MZ) ($(node -p 'require("./listings.json").length') listings)"
           git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
         env:

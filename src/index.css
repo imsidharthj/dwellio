@@ -112,6 +112,27 @@ p {
   white-space: nowrap;
 }
 
+.updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1f9d74;
+}
+
+.updated.stale {
+  color: var(--seeking-text);
+}
+
+.updated.stale .status-dot {
+  background: #f2a516;
+}
+
 /* ---------- Filter bar ---------- */
 
 .filterbar {

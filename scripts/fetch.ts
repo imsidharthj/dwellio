@@ -8,6 +8,7 @@ import { BLR_BOUNDS, inBangalore, lookupLocality } from './geo';
 
 const OUT_FILE = process.env.LISTINGS_PATH ?? 'listings.json';
 const GEOCACHE_FILE = process.env.GEOCACHE_PATH ?? 'geocache.json';
+const META_FILE = process.env.META_PATH ?? 'meta.json';
 const MAX_GEOCODES_PER_RUN = 20; // Nominatim allows 1 req/s; keep runs short
 const USER_AGENT = 'Dwellio/1.0 (personal flatmate finder)';
 const SUBREDDITS = ['FlatandFlatmatesBLR', 'FlatmatesinBangalore', 'FlatsAndFlatmatesBLR'];
@@ -504,6 +505,8 @@ async function main() {
 
   writeFileSync(GEOCACHE_FILE, JSON.stringify(geocache, null, 2) + '\n');
   writeFileSync(OUT_FILE, JSON.stringify(listings, null, 2) + '\n');
+  // Display only (the site's "Updated" label); the paid-scrape cooldown reads Apify's run history.
+  writeFileSync(META_FILE, JSON.stringify({ lastRunAt: new Date().toISOString(), total: listings.length, added: fresh.length }) + '\n');
   console.log(`Wrote ${listings.length} listings (${fresh.length} new) to ${OUT_FILE}`);
 }
 
