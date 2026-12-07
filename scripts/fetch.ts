@@ -158,7 +158,10 @@ const SLACK = 15 * 60_000;
  * Facebook gets 2 of every 3 paid runs: it only bills for posts newer than our
  * latest, so nearly every paid item is a new listing. Reddit gets the third.
  */
-async function dueSource(needReddit: boolean, token: string): Promise<'reddit' | 'facebook' | null> {
+async function dueSource(
+  needReddit: boolean,
+  token: string,
+): Promise<{ source: 'reddit' | 'facebook'; sinceLastMs: number } | null> {
   const [fb, rd] = await Promise.all([
     lastRunAt(PRICING.facebook.actor, token),
     lastRunAt(PRICING.reddit.actor, token),
@@ -168,22 +171,26 @@ async function dueSource(needReddit: boolean, token: string): Promise<'reddit' |
     console.log(`  Apify: last paid run ${(sinceLast / HOUR).toFixed(1)}h ago, next after ${APIFY_EVERY_HOURS}h, skipping`);
     return null;
   }
-  if (!needReddit) return 'facebook';
-  return Date.now() - rd >= 3 * APIFY_EVERY_HOURS * HOUR - SLACK ? 'reddit' : 'facebook';
+  const source = needReddit && Date.now() - rd >= 3 * APIFY_EVERY_HOURS * HOUR - SLACK ? 'reddit' : 'facebook';
+  return { source, sinceLastMs: sinceLast };
 }
 
-/** USD this run may spend on Apify, spread evenly over the rest of the billing cycle. */
-async function apifyRunBudget(token: string): Promise<number> {
+/**
+ * USD this run may spend: the remaining credit's share for the hours since the
+ * last paid run. GitHub skips many scheduled runs, so pacing by elapsed time
+ * (not by an assumed run count) lets a late run catch up instead of underspending.
+ */
+async function apifyRunBudget(sinceLastMs: number, token: string): Promise<number> {
   const res = await fetch('https://api.apify.com/v2/users/me/limits', { headers: apifyHeaders(token) });
   if (!res.ok) throw new Error(`limits HTTP ${res.status}`);
   const { data } = await res.json();
   const used: number = data.current.monthlyUsageUsd;
   const cap = Math.min(APIFY_MONTHLY_CAP_USD, data.limits.maxMonthlyUsageUsd - 0.25);
   const hoursLeft = (Date.parse(data.monthlyUsageCycle.endAt) - Date.now()) / 3_600_000;
-  const runsLeft = Math.max(1, Math.ceil(hoursLeft / APIFY_EVERY_HOURS));
-  const budget = Math.max(0, Math.min(APIFY_MAX_RUN_USD, (cap - used) / runsLeft));
+  const coveredHours = Math.min(Math.max(sinceLastMs / HOUR, APIFY_EVERY_HOURS), hoursLeft);
+  const budget = Math.max(0, Math.min(APIFY_MAX_RUN_USD, ((cap - used) * coveredHours) / Math.max(hoursLeft, 1)));
   console.log(
-    `  Apify: $${used.toFixed(3)} of $${cap.toFixed(2)} cap used, ${runsLeft} runs left in cycle -> $${budget.toFixed(4)} this run`,
+    `  Apify: $${used.toFixed(3)} of $${cap.toFixed(2)} cap used, ${hoursLeft.toFixed(0)}h left in cycle, covering ${coveredHours.toFixed(1)}h -> $${budget.toFixed(4)} this run`,
   );
   return budget;
 }
@@ -285,9 +292,9 @@ async function fetchApify(needReddit: boolean, existing: Listing[]): Promise<Raw
   const posts: RawPost[] = [];
   try {
     const due = await dueSource(needReddit, token);
-    const budget = due ? await apifyRunBudget(token) : 0;
+    const budget = due ? await apifyRunBudget(due.sinceLastMs, token) : 0;
     // One source per paid run: split, a small budget leaves each too few items.
-    const sources = due ? [due] : [];
+    const sources = due ? [due.source] : [];
     const share = budget;
     for (const src of sources) {
       const n = itemsFor(share, PRICING[src]);
@@ -454,6 +461,26 @@ function readJson<T>(file: string, fallback: T): T {
   }
 }
 
+// ---------- Repost detection ----------
+// People post the same ad to several subreddits (or twice in one), each with its
+// own id. The title, minus emoji, punctuation and case, identifies a repost.
+
+function fingerprint(title: string): string | null {
+  const key = title.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+  return key.length >= 15 ? key : null; // short titles ("Room available") are too generic
+}
+
+/** Keeps the first listing per fingerprint; pass newest-first to keep the newest. */
+function dropReposts<T extends { title: string }>(items: T[], seen = new Set<string>()): T[] {
+  return items.filter((item) => {
+    const key = fingerprint(item.title);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // ---------- main ----------
 
 async function main() {
@@ -471,10 +498,13 @@ async function main() {
   const raw = [...rss, ...(await fetchApify(rss.length === 0, existing))];
   // Newest first, capped to stay inside Gemini's free-tier daily quota; RSS
   // posts beyond the cap are picked up on the next run.
-  const unseen = [...new Map(raw.map((p) => [p.id, p])).values()]
+  const knownTitles = new Set(existing.map((l) => fingerprint(l.title)).filter((k): k is string => k != null));
+  const candidates = [...new Map(raw.map((p) => [p.id, p])).values()]
     .filter((p) => !seen.has(p.id) && Date.parse(p.postedAt) >= cutoff)
-    .sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt))
-    .slice(0, MAX_NEW_PER_RUN);
+    .sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+  // Reposts of a listing we already have never reach Gemini.
+  const unseen = dropReposts(candidates, knownTitles).slice(0, MAX_NEW_PER_RUN);
+  if (candidates.length > unseen.length) console.log(`  skipped ${candidates.length - unseen.length} reposts / over cap`);
   console.log(`${raw.length} fetched, ${unseen.length} unseen -> Gemini (${GEMINI_MODEL})`);
 
   const fresh: Listing[] = [];
@@ -493,9 +523,11 @@ async function main() {
     }
   }
 
-  const listings = [...fresh, ...existing]
-    .filter((l) => Date.parse(l.postedAt) >= cutoff)
-    .sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+  const listings = dropReposts(
+    [...fresh, ...existing]
+      .filter((l) => Date.parse(l.postedAt) >= cutoff)
+      .sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt)),
+  );
 
   // New listings, plus older ones from before coordinates existed.
   const toLocate = listings.filter((l) => l.lat == null);
