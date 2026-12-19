@@ -487,7 +487,10 @@ async function main() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
 
-  const existing = readJson<Listing[]>(OUT_FILE, []).filter((l) => l && l.id);
+  // A missing file means a first run; an unreadable one must not be replaced by an empty list.
+  const existing = (existsSync(OUT_FILE) ? (JSON.parse(readFileSync(OUT_FILE, 'utf8')) as Listing[]) : []).filter(
+    (l) => l && l.id,
+  );
   const geocache = readJson<GeoCache>(GEOCACHE_FILE, {});
   const seen = new Set(existing.map((l) => l.id));
   const cutoff = Date.now() - MAX_AGE_DAYS * 86_400_000;

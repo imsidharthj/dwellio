@@ -35,13 +35,17 @@ jobs:
       - run: npm ci
 
       - name: Restore previous data from the data branch
+        # If the branch exists but can't be read, fail: starting empty would
+        # force-push over the whole 20-day history.
         run: |
-          if git fetch --depth=1 origin data; then
-            git show origin/data:listings.json > listings.json || true
-            git show origin/data:geocache.json > geocache.json || true
-          else
+          if [ -z "$(git ls-remote --heads origin data)" ]; then
             echo "No data branch yet, starting fresh"
+            exit 0
           fi
+          for i in 1 2 3; do git fetch --depth=1 origin data && break; sleep 10; done
+          git show origin/data:listings.json > listings.json
+          git show origin/data:geocache.json > geocache.json || true
+          node -e 'const n = require("./listings.json").length; console.log(`Restored ${n} listings`)'
 
       - name: Scrape and enrich
         run: npx tsx scripts/fetch.ts
